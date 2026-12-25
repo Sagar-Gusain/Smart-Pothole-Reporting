@@ -1,0 +1,27 @@
+
+
+# LangGraph & LangChain
+langgraph
+langchain
+langchain-openai
+
+# Backend
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Frontend
+streamlit
+
+# Database
+supabase
+
+# External APIs
+requests
+python-dotenv
+
+# Monitoring
+mlflow
+
+# Data Validation
+pydantic
