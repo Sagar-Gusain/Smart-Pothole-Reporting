@@ -21,7 +21,7 @@ requests
 python-dotenv
 
 # Monitoring
-mlflow
+mlflow[genai]==3.15.2
 
 # Data Validation
 pydantic

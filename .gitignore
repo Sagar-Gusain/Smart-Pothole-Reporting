@@ -15,4 +15,6 @@ __pycache__/
 .idea/
 
 
-
+# MLflow local database
+mlflow_*.db
+mlruns/
