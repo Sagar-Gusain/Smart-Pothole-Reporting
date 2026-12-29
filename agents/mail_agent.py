@@ -15,14 +15,32 @@ client = OpenAI(
 
 def mail_agent(state: dict[str, Any]) -> dict[str, Any]:
     """Generate a professional pothole complaint email."""
+    retry_count = state.get("retry_count", 0)
 
     try:
-        location = state.get("location_details", "")
-        authority_name = state.get("authority_name", "")
-        authority_email = state.get("authority_email", "")
+        location = state.get("location_details") or state.get("location_search_result") or ""
+        if isinstance(location, dict):
+            location = location.get("formatted_address") or str(location)
 
-        coordinates = state.get("coordinates", "")
-        detection_details = state.get("detection_details", "")
+        authority_name = state.get("authority_name", "")
+        authority_email = state.get("verified_email") or state.get("authority_email", "")
+
+        latitude = state.get("latitude")
+        longitude = state.get("longitude")
+        coordinates = (
+            f"{latitude}, {longitude}"
+            if latitude is not None and longitude is not None
+            else "Not available"
+        )
+
+        pothole_count = state.get("pothole_count", 0)
+        max_confidence = state.get("max_confidence", 0.0)
+        annotated_image_path = state.get("annotated_image_path", "")
+        detection_details = (
+            f"Detected potholes: {pothole_count}, "
+            f"Max confidence: {max_confidence}, "
+            f"Annotated image: {annotated_image_path or 'Not available'}"
+        )
 
         approval_feedback = state.get("approval_feedback", "")
         verification_error = state.get("verification_error", "")
@@ -30,7 +48,8 @@ def mail_agent(state: dict[str, Any]) -> dict[str, Any]:
         if not authority_email:
             return {
                 "email_generated": False,
-                "mail_error": "Authority email is missing."
+                "mail_error": "Authority email is missing.",
+                "retry_count": retry_count + 1,
             }
 
         prompt = f"""
@@ -79,7 +98,10 @@ BODY:
             max_tokens=800
         )
 
-        content = response.choices[0].message.content.strip()
+        content = (response.choices[0].message.content or "").strip()
+
+        if "BODY:" not in content:
+            raise ValueError("LLM response missing 'BODY:' section.")
 
         subject, body = content.split("BODY:", 1)
 
@@ -93,11 +115,14 @@ BODY:
             "email_subject": email_subject,
             "email_body": email_body,
             "email_generated": True,
-            "mail_error": ""
+            "mail_error": "",
+            "approval_feedback": "",
+            "retry_count": 0,
         }
 
     except Exception as e:
         return {
             "email_generated": False,
-            "mail_error": str(e)
+            "mail_error": str(e),
+            "retry_count": retry_count + 1,
         }

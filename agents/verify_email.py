@@ -36,7 +36,8 @@ def verify_email(state: dict[str, Any]) -> dict[str, Any]:
             "verified_email": verified_email,
             "email_verified": True,
             "verification_source": f"DNS MX records for {domain}",
-            "verification_error": ""
+            "verification_error": "",
+            "retry_count": 0,
         }
 
     except EmailNotValidError as e:

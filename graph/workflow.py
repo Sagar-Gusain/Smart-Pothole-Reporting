@@ -1,6 +1,18 @@
+import asyncio
+import os
 from typing import Any, TypedDict
 
+import mlflow
+from dotenv import load_dotenv
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
+
+load_dotenv()
+
+mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
+mlflow.set_experiment(os.getenv("MLFLOW_EXPERIMENT_NAME", "Smart-Pothole-Reporting"))
+mlflow.langchain.autolog(run_tracer_inline=True)
 
 from agents.authority_agent import authority_agent
 from agents.detection_agent import detect_pothole
@@ -92,14 +104,78 @@ class PotholeState(TypedDict, total=False):
 # =====================================
 # Control Nodes
 # =====================================
+
+
 def human_approval(state: PotholeState) -> dict:
     """Pause with LangGraph interrupt() and populate approval_required, human_approved, and approval_feedback."""
-    return {}
+
+    decision = interrupt({
+        "message": "Review the pothole complaint email before sending.",
+        "authority_name": state.get("authority_name"),
+        "authority_email": state.get("verified_email") or state.get("authority_email"),
+        "authority_address": state.get("authority_address"),
+        "email_subject": state.get("email_subject"),
+        "email_body": state.get("email_body"),
+        "annotated_image_path": state.get("annotated_image_path"),
+        "location_details": state.get("location_details"),
+    })
+
+    decision = decision if isinstance(decision, dict) else {}
+    approved = bool(decision.get("approved", False))
+
+    return {
+        "approval_required": True,
+        "human_approved": approved,
+        "approval_feedback": str(decision.get("feedback", "")).strip(),
+    }
 
 
 def handle_error(state: PotholeState) -> dict:
-    """Record error, error_node, and terminal status for caller response."""
-    return {}
+    """Record error, error_node, and terminal error details for caller response."""
+    if state.get("error"):
+        return {
+            "error": state["error"],
+            "error_node": state.get("error_node") or "unknown",
+        }
+
+    checks = [
+        ("send_email", state.get("send_error")),
+        ("verify_email", state.get("verification_error")),
+        ("mail_agent", state.get("mail_error")),
+        ("authority_agent", state.get("authority_error")),
+        ("location_agent", state.get("location_error")),
+    ]
+    for node_name, err_msg in checks:
+        if err_msg:
+            return {"error": str(err_msg), "error_node": node_name}
+
+    if state.get("pothole_detected") and not _has_valid_gps(state):
+        return {
+            "error": "Valid GPS coordinates (latitude, longitude) are missing or out of bounds.",
+            "error_node": "detect_pothole",
+        }
+    if not state.get("location_details") and not state.get("location_search_result"):
+        return {
+            "error": "Location details could not be resolved.",
+            "error_node": "location_agent",
+        }
+    if not state.get("authority_found"):
+        return {
+            "error": "Responsible authority could not be identified.",
+            "error_node": "authority_agent",
+        }
+    if not state.get("email_generated"):
+        return {
+            "error": "Complaint email could not be generated.",
+            "error_node": "mail_agent",
+        }
+    if not state.get("email_verified"):
+        return {
+            "error": "Authority email could not be verified.",
+            "error_node": "verify_email",
+        }
+
+    return {"error": "Workflow stopped due to an unknown error.", "error_node": "unknown"}
 
 
 # =====================================
@@ -159,8 +235,6 @@ def route_after_mail(state: PotholeState) -> str:
 def route_after_verification(state: PotholeState) -> str:
     if state.get("email_verified"):
         return "human_approval"
-    if state.get("verification_error") and state.get("retry_count", 0) < MAX_RETRIES:
-        return "mail_agent"
     return "handle_error"
 
 
@@ -175,6 +249,8 @@ def route_after_approval(state: PotholeState) -> str:
 def route_after_send(state: PotholeState) -> str:
     if state.get("email_sent"):
         return END
+    if state.get("error"):
+        return "handle_error"
     if state.get("send_error") and state.get("retry_count", 0) < MAX_RETRIES:
         return "send_email"
     return "handle_error"
@@ -183,7 +259,7 @@ def route_after_send(state: PotholeState) -> str:
 # =====================================
 # Graph Builder
 # =====================================
-def build_workflow():
+def build_workflow(checkpointer=None):
     builder = StateGraph(PotholeState)
 
     # Nodes
@@ -242,7 +318,6 @@ def build_workflow():
         route_after_verification,
         {
             "human_approval": "human_approval",
-            "mail_agent": "mail_agent",
             "handle_error": "handle_error",
         },
     )
@@ -265,20 +340,78 @@ def build_workflow():
         },
     )
 
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer or InMemorySaver())
 
 
 workflow = build_workflow()
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# REFERENCE TEST VALUES: for local workflow testing only (replace with browser GPS + upload later)
+TEST_VIDEO_PATH = r"D:\Smart-Pothole-Reporting\13834838_1920_1080_30fps.mp4"
+TEST_LATITUDE = 28.6129332   # REFERENCE: India Gate, New Delhi (from clients/opencage_client.py)
+TEST_LONGITUDE = 77.2294928  # REFERENCE: India Gate, New Delhi (from clients/opencage_client.py)
+
+
+async def run_test_workflow() -> None:
+    config = {"configurable": {"thread_id": "test-run-1"}}
+    initial_state: PotholeState = {
+        "video_path": TEST_VIDEO_PATH,
+        "latitude": TEST_LATITUDE,
+        "longitude": TEST_LONGITUDE,
+        "conf_threshold": 0.25,  # REFERENCE
+        "frame_step": 10,        # REFERENCE
+    }
+
+    result = await workflow.ainvoke(initial_state, config=config)
+
+    while "__interrupt__" in result:
+        payload = result["__interrupt__"][0].value
+        print("\n=== HUMAN APPROVAL REQUIRED ===")
+        print(f"Authority: {payload.get('authority_name')}")
+        print(f"To:        {payload.get('authority_email')}")
+        print(f"Location:  {payload.get('location_details')}")
+        print(f"Image:     {payload.get('annotated_image_path')}")
+        print(f"Subject:   {payload.get('email_subject')}")
+        print(f"Body:\n{payload.get('email_body')}\n")
+
+        choice = input("Approve and send email? (y/n): ").strip().lower()
+        if choice == "y":
+            decision = {"approved": True, "feedback": ""}
+        else:
+            feedback = input("Edit feedback (leave blank to cancel): ").strip()
+            decision = {"approved": False, "feedback": feedback}
+
+        result = await workflow.ainvoke(Command(resume=decision), config=config)
+
+    print("\n=== WORKFLOW RESULT ===")
+    print(f"Pothole detected: {result.get('pothole_detected')}")
+    print(f"Location:         {result.get('location_details')}")
+    print(f"Authority:        {result.get('authority_name')} ({result.get('authority_email')})")
+    print(f"Email verified:   {result.get('email_verified')}")
+    print(f"Email sent:       {result.get('email_sent')} (id={result.get('email_message_id')})")
+    if result.get("error"):
+        print(f"Error [{result.get('error_node')}]: {result.get('error')}")
+
+
 if __name__ == "__main__":
-
-    graph = build_workflow()
-
-    # Generate workflow diagram
-    png_data = graph.get_graph().draw_mermaid_png()
-
-    # Save as image
-    with open("workflow.png", "wb") as f:
-        f.write(png_data)
-
-    print("Workflow diagram generated successfully!")
+    asyncio.run(run_test_workflow())
