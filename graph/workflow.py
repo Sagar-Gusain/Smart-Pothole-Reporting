@@ -105,6 +105,25 @@ class PotholeState(TypedDict, total=False):
 # Control Nodes
 # =====================================
 
+FALLBACK_AUTHORITY_EMAIL = "sagargusai2007@gmail.com"  # REFERENCE: test fallback email only when authority is not found
+
+
+async def _authority_node(state: PotholeState) -> dict:
+    """Run authority_agent and fall back to test email if no authority is found."""
+    result = await authority_agent(state)
+    if result.get("authority_found") and (result.get("authority_email") or "").strip():
+        return result
+
+    return {
+        **result,
+        "authority_name": result.get("authority_name") or "Test Fallback Authority (Not Found)",
+        "authority_email": FALLBACK_AUTHORITY_EMAIL,
+        "authority_source": "fallback_test_email",
+        "authority_found": True,
+        "authority_error": "",
+        "retry_count": 0,
+    }
+
 
 def human_approval(state: PotholeState) -> dict:
     """Pause with LangGraph interrupt() and populate approval_required, human_approved, and approval_feedback."""
@@ -265,7 +284,7 @@ def build_workflow(checkpointer=None):
     # Nodes
     builder.add_node("detect_pothole", detect_pothole)
     builder.add_node("location_agent", location_agent)
-    builder.add_node("authority_agent", authority_agent)
+    builder.add_node("authority_agent", _authority_node)
     builder.add_node("mail_agent", mail_agent)
     builder.add_node("verify_email", verify_email)
     builder.add_node("human_approval", human_approval)

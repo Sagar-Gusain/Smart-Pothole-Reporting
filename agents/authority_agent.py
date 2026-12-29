@@ -93,7 +93,7 @@ Return ONLY valid JSON:
                     "content": json.dumps(search_results)
                 }
             ],
-            max_tokens=6000
+            max_tokens=10000
         )
 
         content = (response.choices[0].message.content or "").strip()
