@@ -3,7 +3,12 @@ from typing import Any
 from fastmcp import Client
 
 
-MCP_SERVER_URL = "http://127.0.0.1:8000/mcp"
+import os
+
+MCP_SERVER_URL = os.getenv(
+    "OPENCAGE_MCP_URL",
+    "http://127.0.0.1:8000/mcp"
+)
 
 
 async def location_agent(state: dict[str, Any]) -> dict[str, Any]:
