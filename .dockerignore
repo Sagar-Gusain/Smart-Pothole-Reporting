@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+token.json
+credentials.json
+.venv
+**/__pycache__
+training
+datasets
+outputs
+api_data
+mlruns
+mlflow*.db

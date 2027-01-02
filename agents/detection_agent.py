@@ -7,7 +7,7 @@ MODEL_PATH = PROJECT_ROOT / "weights" / "best.pt"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"  # REFERENCE: local temp folder; replace with Supabase Storage later
 
 # REFERENCE VIDEO: sample video used only for local testing (replace with webcam/upload input later)
-REFERENCE_VIDEO_PATH = r"D:\Smart-Pothole-Reporting\13834838_1920_1080_30fps.mp4"
+REFERENCE_VIDEO_PATH = str(PROJECT_ROOT / "13834838_1920_1080_30fps.mp4")
 
 _model = None
 

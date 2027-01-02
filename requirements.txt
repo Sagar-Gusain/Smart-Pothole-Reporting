@@ -28,3 +28,15 @@ pydantic
 
 
 openai
+
+# Detection, agents and clients used by api/ and agents/
+ultralytics
+opencv-python
+numpy
+fastmcp
+httpx2
+dnspython
+email-validator
+google-auth
+google-auth-oauthlib
+websockets
