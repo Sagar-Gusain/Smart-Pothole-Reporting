@@ -1,7 +1,9 @@
 Smart Pothole Reporting (IN PROGRESS)🚧
 # Smart Pothole Reporting
 
-An AI-powered pothole detection and automated reporting system using YOLO11n-seg, LangGraph, multi-agent AI, and MCP integrations.
+An AI-powered, multi-agent pothole detection and reporting system that combines computer vision, location intelligence, and automated email generation to simplify road damage reporting.
+
+<p align="center">   <a href="https://streamlit-frontend-production-ddff6375.up.railway.app">     <strong>🚀 Live Demo</strong>   </a> </p>
 
 ## Overview
 
