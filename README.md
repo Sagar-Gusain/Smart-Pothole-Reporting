@@ -3,7 +3,7 @@ Smart Pothole Reporting (IN PROGRESS)🚧
 
 An AI-powered, multi-agent pothole detection and reporting system that combines computer vision, location intelligence, and automated email generation to simplify road damage reporting.
 
-<p align="center">   <a href="https://streamlit-frontend-production-ddff6375.up.railway.app">     <strong>🚀 Live Demo</strong>   </a> </p>
+<p align="center">   <a href="https://streamlit-frontend-production-ddff6375.up.railway.app">     <strong> Live Demo</strong>   </a> </p>
 
 ## Overview
 
